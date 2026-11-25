@@ -148,34 +148,34 @@ class MarketplaceEngine:
         if week_no in self.penalized_weeks:
             raise ValueError(f"Week {week_no} already reviewed")
 
-        week_start = review_date - timedelta(days=7)
         totals = {}
 
         for seller in self.sellers:
             seller_id = seller["seller_id"]
+
             orders = [
                 o for o in self.orders
                 if o["seller_id"] == seller_id
+                and o["week_no"] == week_no
             ]
-            placed = [
-                o for o in orders
-                if o["order_ts"] is not None
-                and week_start <= o["order_ts"].date() < review_date
-            ]
+
             weekly_gmv = sum(
-                (money(o["gmv"]) for o in placed),
+                (money(o["gmv"]) for o in orders),
                 Decimal("0.00")
             )
 
             late = [
                 o for o in orders
                 if o["shipped_ts"] is not None
-                and week_start <= o["shipped_ts"].date() < review_date
                 and o["order_id"] not in self.excluded_order_ids
                 and is_late(o["promised"], o["shipped_ts"])
             ]
+
             late.sort(
-                key=lambda o: (o["shipped_ts"], o["order_id"])
+                key=lambda o: (
+                    o["shipped_ts"],
+                    o["order_id"]
+                )
             )
 
             incidents = [
@@ -190,9 +190,9 @@ class MarketplaceEngine:
 
             for o in orders:
                 cancelled = o["cancelled_ts"]
+
                 if (
                     cancelled is not None
-                    and week_start <= cancelled.date() < review_date
                     and o["cancelled_by"] == "SELLER"
                     and o["cancel_reason"] not in EXCLUDED_REASONS
                     and o["order_id"] not in self.excluded_order_ids
@@ -202,14 +202,17 @@ class MarketplaceEngine:
                         "type": "SELLER_CANCELLATION",
                         "amount": (
                             Decimal("200.00")
-                            if o["prepaid"] else Decimal("100.00")
+                            if o["prepaid"]
+                            else Decimal("100.00")
                         ),
                         "timestamp": cancelled
                     })
 
             incidents.sort(
                 key=lambda x: (
-                    x["timestamp"], x["order_id"], x["type"]
+                    x["timestamp"],
+                    x["order_id"],
+                    x["type"]
                 )
             )
 
@@ -217,25 +220,31 @@ class MarketplaceEngine:
                 Decimal("5000.00"),
                 money(weekly_gmv * Decimal("0.05"))
             )
+
             remaining = cap
             levied = Decimal("0.00")
+
             probation = (
-                self.seller_states.get(seller_id) == "PROBATION"
+                self.seller_states.get(seller_id)
+                == "PROBATION"
             )
 
             for incident in incidents:
                 amount = incident["amount"] * (
                     2 if probation else 1
                 )
+
                 charged = min(amount, remaining)
                 remaining -= charged
                 levied += charged
 
                 self.create_penalty(
-                    seller_id, week_no,
+                    seller_id,
+                    week_no,
                     incident["order_id"],
                     incident["type"],
-                    amount, charged
+                    amount,
+                    charged
                 )
 
             totals[seller_id] = {
@@ -245,6 +254,7 @@ class MarketplaceEngine:
 
         self.review_dates[week_no] = review_date
         self.penalized_weeks.add(week_no)
+
         return totals
 
     def courier_evidence(self, order_id, decision_date):
@@ -637,7 +647,7 @@ class MarketplaceEngine:
             self.save_outputs()
             print("Counterfeit confirmed:", seller_id)
 
-               elif action == "PRINT_SCORECARD":
+        elif action == "PRINT_SCORECARD":
             seller_id = args[0]
 
             if seller_id not in self.seller_states:
