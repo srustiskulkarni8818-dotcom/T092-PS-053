@@ -29,3 +29,6 @@ Open http://localhost:8501 in your browser.
 
 The dashboard is an additional visualization layer and does not modify the core business-rule engine.
 
+video link:
+https://drive.google.com/file/d/1RcYeTQwKYxgJ4wseHx56L72KcMjYqO4w/view?usp=sharing
+
